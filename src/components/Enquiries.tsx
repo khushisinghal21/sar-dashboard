@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import jobs from '../data/shipments.json'
 import { dayName, today } from '../lib/format'
-import { dueState, isOpen, load, moveTo, NEXT, save, STAGES, validate, type Draft, type Enquiry, type Stage } from '../lib/enquiries'
+import { dueState, goodFollowUp, isOpen, load, moveTo, newId, NEXT, plusDays, save, STAGES, validate, type Draft, type Enquiry, type Stage } from '../lib/enquiries'
 
 const REPS = [...new Set(jobs.flatMap((j) => (j.rep ? [j.rep] : [])))].sort()
 const blank = (owner: string): Draft => ({ owner, customer: '', contact: '', mode: 'Sea', origin: '', destination: '', volume: 0, unit: 'TEU', followUp: '' })
@@ -11,7 +11,7 @@ const samples = (): Enquiry[] =>
   ([['Sample Textiles', 'Purchase desk', 'Sea', 'INNSA', 'AEJEA', 4, 'TEU', -3, 'Quoted'], ['Sample Pharma', 'Logistics head', 'Air', 'BOM', 'FRA', 850, 'kg', 0, 'New'],
     ['Sample Auto Parts', 'Export team', 'Sea', 'INMAA', 'DEHAM', 12, 'CBM', 5, 'New']] as const)
     .map(([customer, contact, mode, origin, destination, volume, unit, days, stage], i) => ({
-      id: crypto.randomUUID(), owner: REPS[i], customer, contact, mode, origin, destination, volume, unit, followUp: shift(days), stage,
+      id: newId(), owner: REPS[i], customer, contact, mode, origin, destination, volume, unit, followUp: shift(days), stage,
       history: [{ stage: 'New' as Stage, at: shift(-5) }, ...(stage === 'Quoted' ? [{ stage: 'Quoted' as Stage, at: shift(-4) }] : [])], sample: true,
     }))
 
@@ -29,7 +29,8 @@ export default function Enquiries() {
     const sync = () => { setList(load()); setNow(today()) }
     addEventListener('storage', sync)
     addEventListener('focus', sync)
-    return () => { removeEventListener('storage', sync); removeEventListener('focus', sync) }
+    const clock = setInterval(() => setNow(today()), 30_000)
+    return () => { clearInterval(clock); removeEventListener('storage', sync); removeEventListener('focus', sync) }
   }, [])
 
   const errors = tried ? validate(draft, now) : {}
@@ -38,7 +39,8 @@ export default function Enquiries() {
   const submit = () => {
     setTried(true)
     if (Object.keys(validate(draft, now)).length) return
-    commit([{ ...draft, customer: draft.customer.trim(), contact: draft.contact.trim(), id: crypto.randomUUID(), stage: 'New', history: [{ stage: 'New', at: now }] }, ...list])
+    commit([{ ...draft, customer: draft.customer.trim(), contact: draft.contact.trim(), id: newId(), stage: 'New', history: [{ stage: 'New', at: now }] }, ...list])
+    if (owner && owner !== draft.owner) setOwner('') // otherwise the new enquiry would be hidden
     setDraft(blank(draft.owner))
     setTried(false)
   }
@@ -81,7 +83,7 @@ export default function Enquiries() {
             <input id="d-volume" type="number" min="0" step="any" value={draft.volume || ''} onChange={(e) => put({ volume: Number(e.target.value) })} />
             <select id="d-unit" aria-label="Unit" value={draft.unit} onChange={(e) => put({ unit: e.target.value })}>{(draft.mode === 'Air' ? ['kg'] : ['TEU', 'CBM']).map((u) => <option key={u}>{u}</option>)}</select>
           </span>)}
-          {field('followUp', 'Follow up on', <input id="d-follow" type="date" min={now} value={draft.followUp} onChange={(e) => put({ followUp: e.target.value })} />)}
+          {field('followUp', 'Follow up on', <input id="d-follow" type="date" min={now} max={plusDays(now, 366)} value={draft.followUp} onChange={(e) => put({ followUp: e.target.value })} />)}
           <button className="primary">Add enquiry</button>
         </form>
       </section>
@@ -99,12 +101,17 @@ export default function Enquiries() {
 
 function Card({ e, now, onMove, onDate }: { e: Enquiry; now: string; onMove: (s: Stage) => void; onDate: (d: string) => void }) {
   const state = dueState(e, now)
+  // Saved on a click, not on every keystroke: half-typed dates used to be saved and moved the card.
+  const [date, setDate] = useState(e.followUp)
+  useEffect(() => setDate(e.followUp), [e.followUp])
+  const changed = date !== e.followUp
+  const ok = goodFollowUp(date, now)
   return (
     <article className="card">
       <b>{e.customer}</b> {e.sample && <span className="tag">Sample</span>} {state === 'overdue' && <span className="tag bad">Overdue</span>}{state === 'today' && <span className="tag">Due today</span>}
       <p>{e.mode}, {e.origin} to {e.destination}, {e.volume} {e.unit}<br />{e.contact}<br />{e.owner}</p>
       {isOpen(e)
-        ? <label className="inline">Follow up <input type="date" aria-label={`Follow up date for ${e.customer}`} value={e.followUp} onChange={(x) => x.target.value && onDate(x.target.value)} /></label>
+        ? <label className="inline">Follow up <input type="date" aria-label={`Follow up date for ${e.customer}`} value={date} onChange={(x) => setDate(x.target.value)} />{changed && <button disabled={!ok} onClick={() => onDate(date)}>Save date</button>}{changed && !ok && <small>Today up to a year ahead</small>}</label>
         : <p>{e.stage} on {dayName(e.history[e.history.length - 1].at)}</p>}
       <div className="moves">{NEXT[e.stage].map((s) => <button key={s} onClick={() => onMove(s)}>{isOpen(e) ? `Mark ${s.toLowerCase()}` : 'Reopen'}</button>)}</div>
     </article>

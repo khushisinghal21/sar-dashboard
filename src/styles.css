@@ -78,6 +78,7 @@ form em { color: var(--bad); font-style: normal; font-size: 13px }
 form .primary { grid-column: 1 / -1; justify-self: start; padding: 8px 22px }
 .board { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px }
 .board > div { background: #f4f6f9; border-radius: 8px; padding: 12px }
+.card b { overflow-wrap: anywhere }
 .card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 10px 0 }
 .card p { margin: 4px 0 8px; font-size: 14px; color: var(--soft); overflow-wrap: anywhere }
 .card .inline { flex-wrap: wrap }

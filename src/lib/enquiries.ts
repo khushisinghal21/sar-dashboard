@@ -32,6 +32,12 @@ export function moveTo(e: Enquiry, stage: Stage, at: string): Enquiry {
   return { ...e, stage, history: [...e.history, { stage, at }] }
 }
 
+export const plusDays = (iso: string, days: number) => new Date(Date.parse(iso + 'T00:00:00Z') + days * 86_400_000).toISOString().slice(0, 10)
+/** Today up to a year ahead. A later date is nearly always a mistyped year. */
+export const goodFollowUp = (d: string, today: string) => /^\d{4}-\d\d-\d\d$/.test(d) && d >= today && d <= plusDays(today, 366)
+/** crypto.randomUUID is missing on plain http pages, so do not depend on it. */
+export const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+
 export type Due = 'overdue' | 'today' | 'later' | 'closed'
 /** ISO dates sort as text, so plain comparison is safe. */
 export const dueState = (e: Enquiry, today: string): Due =>
@@ -46,18 +52,22 @@ export function validate(d: Draft, today: string): Partial<Record<keyof Draft, s
   if (!code.test(d.origin)) err.origin = 'Use a 3 or 5 letter code, like BOM or INNSA'
   if (!code.test(d.destination)) err.destination = 'Use a 3 or 5 letter code, like DXB or AEJEA'
   else if (d.destination === d.origin) err.destination = 'Must differ from origin'
-  if (!(d.volume > 0)) err.volume = 'Enter a number above 0'
+  if (!(d.volume > 0 && Number.isFinite(d.volume))) err.volume = 'Enter a number above 0'
   if (!d.followUp) err.followUp = 'Pick a date'
-  else if (d.followUp < today) err.followUp = 'Pick today or later'
+  else if (!goodFollowUp(d.followUp, today)) err.followUp = 'Pick a date from today up to a year ahead'
   return err
 }
 
 // ---- Storage. The only part to replace when moving to Supabase. ----
 const KEY = 'sar-enquiries-v1'
+/** One damaged entry must not take the whole page down. */
+const readable = (e: Partial<Enquiry> | null): e is Enquiry =>
+  !!e && ['id', 'owner', 'customer', 'contact', 'origin', 'destination', 'followUp'].every((k) => typeof e[k as keyof Enquiry] === 'string') &&
+  STAGES.includes(e.stage as Stage) && Array.isArray(e.history) && e.history.length > 0
 export function load(): Enquiry[] {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '[]')
-    return Array.isArray(v) ? v : []
+    return Array.isArray(v) ? v.filter(readable) : []
   } catch {
     return []
   }

@@ -35,7 +35,11 @@ def parse_money(value) -> float | None:
         return None
     if isinstance(value, (int, float)):
         return float(value)
-    text = re.sub(r"^\s*INR\s*|,", "", str(value)).strip()
+    text = re.sub(r"^(INR|Rs\.?|₹)\s*", "", str(value).strip(), flags=re.I).replace(",", "").strip()
+    if not text:
+        return None
+    if re.fullmatch(r"\(.*\)", text):  # accounting style: (500) means -500
+        text = "-" + text[1:-1]
     return float(text)  # raises on anything unexpected, on purpose
 
 
@@ -46,8 +50,12 @@ def parse_date(value) -> tuple[pd.Timestamp, pd.Timestamp | None]:
     dashes are DD-MM-YYYY (22-02-2026), slashes are MM/DD/YYYY (05/18/2025).
     """
     if not isinstance(value, str):
+        if pd.isna(value):
+            raise ValueError("Blank date")
         return pd.Timestamp(value), None
     text = value.strip()
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        return pd.to_datetime(text, format="%Y-%m-%d"), None
     if re.fullmatch(r"\d{2}-\d{2}-\d{4}", text):
         fmt, other = "%d-%m-%Y", "%m-%d-%Y"
     elif re.fullmatch(r"\d{2}/\d{2}/\d{4}", text):
@@ -61,15 +69,25 @@ def parse_date(value) -> tuple[pd.Timestamp, pd.Timestamp | None]:
 
 def parse_branch(value: str) -> tuple[str, str]:
     """'INZ02 - DELHI' -> ('INZ02', 'Delhi')."""
-    code, city = [p.strip() for p in value.split(" - ")]
-    return code, city.title()
+    m = re.fullmatch(r"\s*(\w+)\s*-\s*(.+?)\s*", value)
+    if not m:
+        raise ValueError(f"Unknown branch: {value!r}")
+    return m[1].upper(), m[2].title()
 
 
 def clean(raw: pd.DataFrame) -> pd.DataFrame:
     df = raw.rename(columns=COLUMNS).copy()
     df["row"] = df.index + 2  # row number in the Excel sheet
+    if df["id"].isna().any():
+        raise ValueError("Blank job number")
+    df["id"] = df["id"].astype(str).str.strip().str.upper()
+    for c in ("customer", "rep"):
+        df[c] = df[c].map(lambda v: None if pd.isna(v) or not str(v).strip() else " ".join(str(v).split()))
     df["revenue_was_text"] = df["revenue"].map(lambda v: isinstance(v, str))
     df["date_was_text"] = df["date"].map(lambda v: isinstance(v, str))
+    blank_dates = df.loc[df["date"].isna(), "id"].tolist()
+    if blank_dates:
+        raise ValueError(f"Blank date on {blank_dates}")
     df["gp_was_blank"] = df["gp"].isna()
     df["revenue"] = df["revenue"].map(parse_money)
     df["cost"] = df["cost"].map(parse_money)
@@ -232,7 +250,7 @@ def main() -> None:
             type=r["type"], origin=origin, destination=dest,
             revenue=round(r["revenue"], 2), cost=round(r["cost"], 2), gp=r["gp"], flags=flags,
         ))
-    quality = {"rows_received": len(raw), "period": [ok["date"].min().strftime("%Y-%m-%d"), ok["date"].max().strftime("%Y-%m-%d")],
+    quality = {"source": "sheet", "rows_received": len(raw), "period": [ok["date"].min().strftime("%Y-%m-%d"), ok["date"].max().strftime("%Y-%m-%d")],
                "bridge": bridge(raw, df), "issues": issues(raw, df)}
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "shipments.json").write_text("[\n" + ",\n".join(json.dumps(r, ensure_ascii=False) for r in records) + "\n]\n")

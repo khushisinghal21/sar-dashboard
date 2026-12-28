@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import data from '../data/shipments.json'
-import { dayName, inr, inrFull, monthName, pct, today } from '../lib/format'
+import { dayName, inr, inrFull, monthName, pct, signed, today } from '../lib/format'
 import {
   applyFilters, avgDaysToPay, exceptions, FILTERS, groupBy, NO_FILTERS, previousMonth, totals, UNASSIGNED, valueOf,
   type FilterKey, type Group, type Job,
@@ -9,8 +9,11 @@ import {
 const JOBS = data as Job[]
 const LABEL: Record<FilterKey, string> = { month: 'Month', zone: 'Zone', branch: 'Branch', rep: 'Salesperson', mode: 'Mode', direction: 'Direction', type: 'Load type' }
 const optionsFor = (k: FilterKey) => [...new Set(JOBS.map((j) => valueOf(j, k)))].sort()
-// A filter with one value cannot filter, so it is stated in words instead.
-const SHOWN = FILTERS.filter((k) => optionsFor(k).length > 1)
+// Load type is only in the sheet we were sent, so it hides when a file has no such column.
+const SHOWN = FILTERS.filter((k) => k !== 'type' || optionsFor(k).length > 1)
+const only = (k: FilterKey) => (optionsFor(k).length === 1 ? optionsFor(k)[0] : null)
+const HAS_INVOICES = JOBS.some((j) => j.invoice_date !== undefined)
+const HAS_STATUS = JOBS.some((j) => j.status !== undefined)
 const PAGE = 10
 
 export default function Dashboard() {
@@ -58,15 +61,15 @@ export default function Dashboard() {
         ))}
         <button onClick={() => setF(NO_FILTERS)} disabled={!filtered}>Clear</button>
       </div>
-      <p className="note">Every job in this file is a sea export, so mode and direction have nothing to filter. Load type (FCL or LCL) is offered instead.</p>
+      {only('mode') && only('direction') && <p className="note">Every job in this file is {only('mode')} {only('direction')}, so those two filters have one choice each.</p>}
 
       <section className="kpis" aria-label="Key figures">
         <Kpi name="Revenue" value={inr(t.revenue)} sub={change(t.revenue, prev?.revenue)} />
         <Kpi name="Gross profit" value={inr(t.gp)} sub={change(t.gp, prev?.gp)} />
-        <Kpi name="GP %" value={pct(t.gpPct)} sub={prev?.gpPct != null && t.gpPct != null ? `${signed(t.gpPct - prev.gpPct)} pts on last month` : ''} />
+        <Kpi name="GP %" value={pct(t.gpPct)} sub={points(t.gpPct, prev?.gpPct)} />
         <Kpi name="Jobs" value={String(t.jobs)} sub={change(t.jobs, prev?.jobs)} />
         {v.days === null
-          ? <Kpi name="Days to payment" value="No data" muted sub="The file has no invoice or payment dates" />
+          ? <Kpi name="Days to payment" value="No data" muted sub={HAS_INVOICES ? 'No paid jobs in this selection' : 'The file has no invoice or payment dates'} />
           : <Kpi name="Days to payment" value={v.days.toFixed(0)} sub="Average, paid jobs only" />}
       </section>
       {ex.length > 0 && <p><a href="#exceptions">{ex.length} {ex.length === 1 ? 'job needs' : 'jobs need'} attention</a></p>}
@@ -117,14 +120,14 @@ export default function Dashboard() {
         <p className="note">
           {low ? `${low} ${low === 1 ? 'job is' : 'jobs are'} under ${target}% margin. Reaching ${target}% would have added ${inr(lost)} of GP. ` : `No job is under ${target}% margin. `}
           {JOBS.every((j) => j.gp >= 0) && 'No job in the file lost money. '}
-          Unpaid invoices and delivered jobs without an invoice cannot be checked, because the file has no invoice, payment or status columns.
+          {!HAS_INVOICES && !HAS_STATUS && 'Unpaid invoices and delivered jobs without an invoice cannot be checked, because the file has no invoice, payment or status columns.'}
         </p>
         {ex.length > 0 && <div className="scroll"><table>
           <thead><tr><th>Job</th><th>Why</th><th>Booked</th><th>Branch</th><th>Customer</th><th>Salesperson</th><th className="n">Revenue</th><th className="n">GP %</th><th className="n">Short of target</th></tr></thead>
           <tbody>
             {(all ? ex : ex.slice(0, PAGE)).map(({ job: j, reasons, shortfall }) => (
               <tr key={j.id}>
-                <td>{j.id}</td><td>{reasons.map((r) => <span key={r} className={`tag ${/argin|Unpaid|Delivered/.test(r) ? 'bad' : ''}`}>{r}</span>)}</td>
+                <td>{j.id}</td><td>{reasons.map((r) => <span key={r} className={`tag ${/argin|revenue|Unpaid|Delivered|Paid/.test(r) ? 'bad' : ''}`}>{r}</span>)}</td>
                 <td className="nowrap">{dayName(j.date)}</td><td>{j.branch}</td><td>{j.customer ?? 'Unknown'}</td><td>{j.rep ?? UNASSIGNED}</td>
                 <td className="n">{inr(j.revenue)}</td><td className="n">{pct((j.gp / j.revenue) * 100)}</td><td className="n">{shortfall ? inr(shortfall) : '–'}</td>
               </tr>
@@ -137,8 +140,10 @@ export default function Dashboard() {
   )
 }
 
-const signed = (n: number) => `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(1)}`
-const change = (now: number, before?: number) => (before ? `${signed((now / before - 1) * 100)}% on last month` : '')
+const wording = (n: number, unit: string) => (signed(n) ? `${signed(n)}${unit} on last month` : 'Same as last month')
+// A percent change from zero or from a loss means nothing, so none is shown.
+const change = (now: number, before?: number) => (before && before > 0 ? wording((now / before - 1) * 100, '%') : '')
+const points = (now: number | null, before?: number | null) => (now !== null && before != null ? wording(now - before, ' pts') : '')
 
 function headline(branches: Group[], avg: number | null, one: string): string {
   if (avg === null) return 'No jobs match these filters'

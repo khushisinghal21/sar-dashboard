@@ -16,7 +16,7 @@ export type Job = {
   cost: number
   gp: number
   flags: string[]
-  // In the brief but not in the file we were sent. Used as soon as they exist.
+  // In the brief but not in the file we were sent. Filled by pipeline/clean_csv.py.
   status?: string
   invoice_date?: string | null
   payment_date?: string | null
@@ -57,9 +57,9 @@ export function groupBy(jobs: Job[], key: FilterKey): Group[] {
 const dayNumber = (iso: string) => Date.parse(iso + 'T00:00:00Z') / 86_400_000
 export const daysBetween = (from: string, to: string) => dayNumber(to) - dayNumber(from)
 
-/** Average days from invoice to payment over paid jobs. null when nothing can be measured. */
+/** Average days from invoice to payment over paid jobs. A payment before its invoice is a typing error, so it is skipped. null when nothing can be measured. */
 export function avgDaysToPay(jobs: Job[]): number | null {
-  const days = jobs.flatMap((j) => (j.invoice_date && j.payment_date ? [daysBetween(j.invoice_date, j.payment_date)] : []))
+  const days = jobs.flatMap((j) => (j.invoice_date && j.payment_date && j.payment_date >= j.invoice_date ? [daysBetween(j.invoice_date, j.payment_date)] : []))
   return days.length ? days.reduce((a, b) => a + b, 0) / days.length : null
 }
 
@@ -68,6 +68,7 @@ export type Exception = { job: Job; reasons: string[]; shortfall: number }
 /** Jobs needing attention, biggest rupee shortfall against the target margin first. */
 export function exceptions(jobs: Job[], targetPct: number, asOf: string): Exception[] {
   return jobs
+    .filter((j) => j.status !== 'Cancelled')
     .map((job) => {
       const reasons: string[] = []
       const pct = job.revenue ? (job.gp / job.revenue) * 100 : null
@@ -79,6 +80,7 @@ export function exceptions(jobs: Job[], targetPct: number, asOf: string): Except
       if (job.flags.includes('no_rep')) reasons.push('No salesperson')
       if (job.flags.includes('no_customer')) reasons.push('No customer')
       if (job.flags.includes('date_unsure')) reasons.push('Date unclear')
+      if (job.flags.includes('pay_before_invoice')) reasons.push('Paid before invoiced')
       return { job, reasons, shortfall: low ? Math.max(0, (job.revenue * targetPct) / 100 - job.gp) : 0 }
     })
     .filter((e) => e.reasons.length)
