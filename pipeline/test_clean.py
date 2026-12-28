@@ -6,7 +6,7 @@ import openpyxl
 import pandas as pd
 import pytest
 
-from clean import OUT, RAW, clean, missing_ids, parse_branch, parse_date, parse_money
+from clean import OUT, RAW, bridge, clean, issues, missing_ids, parse_branch, parse_date, parse_money
 
 
 @pytest.fixture(scope="module")
@@ -105,3 +105,33 @@ def test_copy_with_a_messy_id_is_still_a_duplicate(raw):
     copy.loc[2] = copy.loc[1]
     copy.loc[2, "Shipment ID"] = "shp1001 "
     assert clean(copy)["is_duplicate"].sum() == 3
+
+
+# ---- Second round ----
+def report(raw):
+    df = clean(raw)
+    return {i["id"]: i for i in issues(raw, df)}, bridge(raw, df)
+
+
+def test_a_wrong_gp_is_reported_not_just_corrected(raw):
+    found, b = report(changed(raw, "GP (INR)", 5.0))
+    assert found["gp_wrong"]["count"] == 1
+    assert "gp_wrong" not in report(raw)[0]
+    assert b["after"]["gp"] == report(raw)[1]["after"]["gp"]
+
+
+def test_negative_amounts_are_reported(raw):
+    assert report(changed(raw, "Revenue (INR)", -100.0))[0]["minus"]["count"] == 1
+
+
+def test_a_clean_sheet_makes_an_empty_report_without_crashing(raw):
+    good = raw[raw["Revenue (INR)"].map(lambda v: not isinstance(v, str)) & raw["GP (INR)"].notna()].iloc[:4]
+    found, _ = report(good.reset_index(drop=True))
+    assert all(i["count"] and i["examples"] for i in found.values())
+
+
+def test_missing_column_and_odd_job_number_stop_with_a_clear_message(raw):
+    with pytest.raises(ValueError, match="Sales Rep"):
+        clean(raw.drop(columns="Sales Rep"))
+    with pytest.raises(ValueError, match="ABC"):
+        clean(changed(raw, "Shipment ID", "ABC"))

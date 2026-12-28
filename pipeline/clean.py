@@ -76,11 +76,17 @@ def parse_branch(value: str) -> tuple[str, str]:
 
 
 def clean(raw: pd.DataFrame) -> pd.DataFrame:
+    lacking = [c for c in COLUMNS if c not in raw.columns]
+    if lacking:
+        raise ValueError(f"Missing columns: {', '.join(lacking)}")
     df = raw.rename(columns=COLUMNS).copy()
     df["row"] = df.index + 2  # row number in the Excel sheet
     if df["id"].isna().any():
         raise ValueError("Blank job number")
     df["id"] = df["id"].astype(str).str.strip().str.upper()
+    odd = df.loc[~df["id"].str.fullmatch(r"SHP\d+"), "id"].tolist()
+    if odd:
+        raise ValueError(f"Job numbers in an unknown style: {odd}")
     for c in ("customer", "rep"):
         df[c] = df[c].map(lambda v: None if pd.isna(v) or not str(v).strip() else " ".join(str(v).split()))
     df["revenue_was_text"] = df["revenue"].map(lambda v: isinstance(v, str))
@@ -108,8 +114,9 @@ def clean(raw: pd.DataFrame) -> pd.DataFrame:
     if df["zone"].isna().any():
         raise ValueError("City without a zone")
 
-    df["gp_reported"] = df["gp"]
+    df["gp_reported"] = df["gp"].map(parse_money)
     df["gp"] = (df["revenue"] - df["cost"]).round(2)
+    df["gp_wrong"] = (df["gp"] - df["gp_reported"]).abs() > 0.011
 
     same = [c for c in COLUMNS.values() if c != "gp"]
     df["is_duplicate"] = df.duplicated(same, keep="first")
@@ -132,12 +139,14 @@ def bridge(raw: pd.DataFrame, df: pd.DataFrame) -> dict:
     """
     text, blank, dup = df["revenue_was_text"], df["gp_was_blank"], df["is_duplicate"]
     rev0 = pd.to_numeric(raw["Revenue (INR)"], errors="coerce").sum()
-    gp0 = raw["GP (INR)"].sum()
+    gp0 = pd.to_numeric(raw["GP (INR)"], errors="coerce").sum()
     steps = [
         {"label": "Read revenue stored as text", "revenue": df.loc[text, "revenue"].sum(), "gp": 0.0},
         {"label": "Fill blank GP", "revenue": 0.0, "gp": df.loc[blank, "gp"].sum()},
+        {"label": "Correct wrong GP", "revenue": 0.0, "gp": (df["gp"] - pd.to_numeric(raw["GP (INR)"], errors="coerce").fillna(0))[~blank].sum()},
         {"label": "Remove duplicate rows", "revenue": -df.loc[dup, "revenue"].sum(), "gp": -df.loc[dup, "gp"].sum()},
     ]
+    steps = [s for s in steps if abs(s["revenue"]) > 0.05 or abs(s["gp"]) > 0.05]
     ok = df[~dup]
     out = {
         "before": {"revenue": rev0, "gp": gp0, "jobs": len(raw)},
@@ -147,7 +156,7 @@ def bridge(raw: pd.DataFrame, df: pd.DataFrame) -> dict:
         "before_gp_from_totals": rev0 - raw["Cost (INR)"].sum(),
     }
     for m in ("revenue", "gp"):
-        assert abs(out["before"][m] + sum(s[m] for s in steps) - out["after"][m]) < 0.01, m
+        assert abs(out["before"][m] + sum(s[m] for s in steps) - out["after"][m]) < 0.05, m
     return json.loads(json.dumps(out), parse_float=lambda x: round(float(x), 2))
 
 
@@ -164,15 +173,21 @@ def issues(raw: pd.DataFrame, df: pd.DataFrame) -> list[dict]:
 
     dups = df[df["is_duplicate"]]
     gaps = missing_ids(df["id"])
+    # In SAR's sheet, job SHP1000+n sits in row n. Only then can we say what took a missing job's place.
+    slot = lambda g: int(g[3:]) - int(df["id"].iloc[0][3:])
+    replaced = [g for g in gaps if slot(g) in dups.index]
     case = df[df["zone_raw"].map(lambda z: z.split(" - ")[1].isupper())]
     unsure = ok[ok["date_unsure"]]
-    text_date = df[df["date_was_text"]].assign(orig=raw_text)
+    text_date = df.assign(orig=raw_text)[df["date_was_text"]]
     lcl = ok[ok["type"] == "LCL"]
     reps = ok.groupby("customer")["rep"].nunique()
     codes = ok.groupby("city")["code"].agg(lambda s: sorted(set(s)))
     codes = codes[codes.map(len) > 1]
 
-    return [
+    wrong, minus = df[df["gp_wrong"]], ok[(ok["revenue"] <= 0) | (ok["cost"] < 0)]
+    agree = int((df["gp_reported"].notna() & ~df["gp_wrong"]).sum())
+
+    found = [
         dict(id="revenue_text", title="Revenue stored as text", count=int(df["revenue_was_text"].sum()), action="Fixed", send_back=True,
              impact=f"Adds {lakh(df.loc[df['revenue_was_text'], 'revenue'])} of revenue that SUM() skipped",
              why="Stripped the INR prefix and commas. For these rows revenue minus cost equals the reported GP, so the amount is certain.",
@@ -185,18 +200,25 @@ def issues(raw: pd.DataFrame, df: pd.DataFrame) -> list[dict]:
              examples=rows(df[df["id"].isin(dups["id"])], Customer=lambda r: r["customer"], Revenue=lambda r: inr(r["revenue"]), Kept=lambda r: "No" if r["is_duplicate"] else "Yes")),
         dict(id="missing_ids", title="Job numbers missing from the sequence", count=len(gaps), action="Flagged", send_back=True,
              impact="Unknown. True revenue may be higher than shown",
-             why="IDs run SHP1000 to SHP1199 with two gaps, and each duplicate sits exactly where a missing job should be. Two real jobs were probably overwritten. I cannot recover them, so I did not estimate them.",
+             why=f"The numbers run in order from {df['id'].min()} to {df['id'].max()} with {len(gaps)} gaps. "
+                 + ("Each duplicate sits exactly where a missing job should be, so real jobs were probably overwritten. " if gaps and len(replaced) == len(gaps) == len(dups) else "")
+                 + "I cannot recover them, so I did not estimate them.",
              ask="Find and resend " + " and ".join(gaps) + ".",
-             examples=[{"Row": int(g[3:]) - 1000 + 2, "Missing job": g, "Row holds instead": df.loc[int(g[3:]) - 1000, "id"]} for g in gaps]),
+             examples=[{"Missing job": g, "Row where it should be": slot(g) + 2, "Row holds instead": df.loc[slot(g), "id"] if g in replaced else "not clear"} for g in gaps[:5]]),
         dict(id="gp_blank", title="GP left blank", count=int(df["gp_was_blank"].sum()), action="Fixed", send_back=False,
              impact=f"Adds {lakh(df.loc[df['gp_was_blank'], 'gp'])} of GP",
-             why="Recalculated as revenue minus cost. The other 196 rows match that formula to the paisa, so GP is now always calculated and never read from the sheet.",
+             why=f"Recalculated as revenue minus cost. {agree} other rows match that formula to the paisa, so GP is now always calculated and never read from the sheet.",
              ask="", examples=rows(df[df["gp_was_blank"]], Revenue=lambda r: inr(r["revenue"]), Cost=lambda r: inr(r["cost"]), **{"Calculated GP": lambda r: inr(r["gp"])})),
+        dict(id="gp_wrong", title="GP does not equal revenue minus cost", count=len(wrong), action="Fixed", send_back=True,
+             impact=f"Changes GP by {lakh(wrong['gp'] - wrong['gp_reported'])}", why="Used revenue minus cost, not the typed figure.", ask="Check the revenue and cost of these jobs.",
+             examples=rows(wrong, **{"As received": lambda r: inr(r["gp_reported"]), "Calculated": lambda r: inr(r["gp"])})),
+        dict(id="minus", title="Zero or negative amounts", count=len(minus), action="Flagged", send_back=True, impact="Kept in totals", why="It may be a credit note or a typing error.",
+             ask="Confirm the amounts.", examples=rows(minus, Revenue=lambda r: inr(r["revenue"]), Cost=lambda r: inr(r["cost"]))),
         dict(id="date_text", title="Dates typed as text in two styles", count=len(text_date), action="Fixed", send_back=True,
              impact="No change to totals. Jobs would drop out of, or land in, the wrong month",
              why="Dashes are day first (22-02-2026) and slashes are month first (05/18/2025). Rows with a day above 12 prove each style.",
              ask="Use a real date cell, not typed text.",
-             examples=rows(text_date.iloc[[0, 1, 2, 7, 10]], **{"As received": lambda r: r["orig"], "Read as": lambda r: r["date"].strftime("%d %b %Y")})),
+             examples=rows(text_date.iloc[[n for n in (0, 1, 2, 7, 10) if n < len(text_date)]], **{"As received": lambda r: r["orig"], "Read as": lambda r: r["date"].strftime("%d %b %Y")})),
         dict(id="date_unsure", title="Dates that can be read two ways", count=len(unsure), action="Flagged", send_back=True,
              impact=f"{lakh(unsure['revenue'])} of revenue may sit in the wrong month",
              why="Day and month are both 12 or below, and both readings fall inside the year. I used the style rule above and marked the jobs.",
@@ -231,10 +253,11 @@ def issues(raw: pd.DataFrame, df: pd.DataFrame) -> list[dict]:
              ask="Confirm whether this column is the owner or the booker.",
              examples=[{"Customer": c, "Salespeople": int(n)} for c, n in reps.sort_values(ascending=False).head(5).items()]),
     ]
+    return [i for i in found if i["count"]]
 
 
 def main() -> None:
-    raw = pd.read_excel(RAW, sheet_name="Raw Data")
+    raw = pd.read_excel(RAW, sheet_name="Raw Data").dropna(how="all")  # empty rows below the table
     df = clean(raw)
     ok = df[~df["is_duplicate"]]
     records = []

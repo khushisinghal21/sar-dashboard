@@ -125,17 +125,17 @@
    "action": "Flagged",
    "send_back": true,
    "impact": "Unknown. True revenue may be higher than shown",
-   "why": "IDs run SHP1000 to SHP1199 with two gaps, and each duplicate sits exactly where a missing job should be. Two real jobs were probably overwritten. I cannot recover them, so I did not estimate them.",
+   "why": "The numbers run in order from SHP1000 to SHP1199 with 2 gaps. Each duplicate sits exactly where a missing job should be, so real jobs were probably overwritten. I cannot recover them, so I did not estimate them.",
    "ask": "Find and resend SHP1005 and SHP1180.",
    "examples": [
     {
-     "Row": 7,
      "Missing job": "SHP1005",
+     "Row where it should be": 7,
      "Row holds instead": "SHP1004"
     },
     {
-     "Row": 182,
      "Missing job": "SHP1180",
+     "Row where it should be": 182,
      "Row holds instead": "SHP1030"
     }
    ]
@@ -147,7 +147,7 @@
    "action": "Fixed",
    "send_back": false,
    "impact": "Adds ₹5.2 lakh of GP",
-   "why": "Recalculated as revenue minus cost. The other 196 rows match that formula to the paisa, so GP is now always calculated and never read from the sheet.",
+   "why": "Recalculated as revenue minus cost. 196 other rows match that formula to the paisa, so GP is now always calculated and never read from the sheet.",
    "ask": "",
    "examples": [
     {
