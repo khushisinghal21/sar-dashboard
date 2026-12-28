@@ -1,0 +1,474 @@
+{
+ "rows_received": 200,
+ "period": [
+  "2025-04-01",
+  "2026-03-28"
+ ],
+ "bridge": {
+  "before": {
+   "revenue": 84259034.88,
+   "gp": 27775889.99,
+   "jobs": 200
+  },
+  "steps": [
+   {
+    "label": "Read revenue stored as text",
+    "revenue": 3989557.13,
+    "gp": 0.0
+   },
+   {
+    "label": "Fill blank GP",
+    "revenue": 0.0,
+    "gp": 517044.25
+   },
+   {
+    "label": "Remove duplicate rows",
+    "revenue": -756316.85,
+    "gp": -199031.23
+   }
+  ],
+  "after": {
+   "revenue": 87492275.16,
+   "gp": 28093903.01,
+   "jobs": 198
+  },
+  "before_gp_from_totals": 24303377.11
+ },
+ "issues": [
+  {
+   "id": "revenue_text",
+   "title": "Revenue stored as text",
+   "count": 8,
+   "action": "Fixed",
+   "send_back": true,
+   "impact": "Adds ₹39.9 lakh of revenue that SUM() skipped",
+   "why": "Stripped the INR prefix and commas. For these rows revenue minus cost equals the reported GP, so the amount is certain.",
+   "ask": "Enter revenue as a plain number.",
+   "examples": [
+    {
+     "Row": 2,
+     "Job": "SHP1000",
+     "As received": "INR 602,353.41",
+     "Clean": "602,353.41"
+    },
+    {
+     "Row": 27,
+     "Job": "SHP1025",
+     "As received": "INR 656,016.68",
+     "Clean": "656,016.68"
+    },
+    {
+     "Row": 52,
+     "Job": "SHP1050",
+     "As received": "INR 275,712.41",
+     "Clean": "275,712.41"
+    },
+    {
+     "Row": 77,
+     "Job": "SHP1075",
+     "As received": "INR 316,118.72",
+     "Clean": "316,118.72"
+    },
+    {
+     "Row": 102,
+     "Job": "SHP1100",
+     "As received": "INR 749,489.79",
+     "Clean": "749,489.79"
+    }
+   ]
+  },
+  {
+   "id": "duplicates",
+   "title": "Same job entered twice",
+   "count": 2,
+   "action": "Excluded",
+   "send_back": true,
+   "impact": "Removes ₹7.6 lakh of revenue and ₹2.0 lakh of GP",
+   "why": "Every column matches, so I kept the first copy and dropped the second.",
+   "ask": "Do not paste over rows. See the missing job numbers below.",
+   "examples": [
+    {
+     "Row": 6,
+     "Job": "SHP1004",
+     "Customer": "Tata Steel Ltd",
+     "Revenue": "655,346.20",
+     "Kept": "Yes"
+    },
+    {
+     "Row": 7,
+     "Job": "SHP1004",
+     "Customer": "Tata Steel Ltd",
+     "Revenue": "655,346.20",
+     "Kept": "No"
+    },
+    {
+     "Row": 32,
+     "Job": "SHP1030",
+     "Customer": "Coal India",
+     "Revenue": "100,970.65",
+     "Kept": "Yes"
+    },
+    {
+     "Row": 182,
+     "Job": "SHP1030",
+     "Customer": "Coal India",
+     "Revenue": "100,970.65",
+     "Kept": "No"
+    }
+   ]
+  },
+  {
+   "id": "missing_ids",
+   "title": "Job numbers missing from the sequence",
+   "count": 2,
+   "action": "Flagged",
+   "send_back": true,
+   "impact": "Unknown. True revenue may be higher than shown",
+   "why": "IDs run SHP1000 to SHP1199 with two gaps, and each duplicate sits exactly where a missing job should be. Two real jobs were probably overwritten. I cannot recover them, so I did not estimate them.",
+   "ask": "Find and resend SHP1005 and SHP1180.",
+   "examples": [
+    {
+     "Row": 7,
+     "Missing job": "SHP1005",
+     "Row holds instead": "SHP1004"
+    },
+    {
+     "Row": 182,
+     "Missing job": "SHP1180",
+     "Row holds instead": "SHP1030"
+    }
+   ]
+  },
+  {
+   "id": "gp_blank",
+   "title": "GP left blank",
+   "count": 4,
+   "action": "Fixed",
+   "send_back": false,
+   "impact": "Adds ₹5.2 lakh of GP",
+   "why": "Recalculated as revenue minus cost. The other 196 rows match that formula to the paisa, so GP is now always calculated and never read from the sheet.",
+   "ask": "",
+   "examples": [
+    {
+     "Row": 25,
+     "Job": "SHP1023",
+     "Revenue": "555,023.41",
+     "Cost": "441,821.56",
+     "Calculated GP": "113,201.85"
+    },
+    {
+     "Row": 58,
+     "Job": "SHP1056",
+     "Revenue": "661,254.88",
+     "Cost": "511,153.38",
+     "Calculated GP": "150,101.50"
+    },
+    {
+     "Row": 101,
+     "Job": "SHP1099",
+     "Revenue": "463,129.26",
+     "Cost": "318,662.04",
+     "Calculated GP": "144,467.22"
+    },
+    {
+     "Row": 147,
+     "Job": "SHP1145",
+     "Revenue": "305,671.99",
+     "Cost": "196,398.31",
+     "Calculated GP": "109,273.68"
+    }
+   ]
+  },
+  {
+   "id": "date_text",
+   "title": "Dates typed as text in two styles",
+   "count": 20,
+   "action": "Fixed",
+   "send_back": true,
+   "impact": "No change to totals. Jobs would drop out of, or land in, the wrong month",
+   "why": "Dashes are day first (22-02-2026) and slashes are month first (05/18/2025). Rows with a day above 12 prove each style.",
+   "ask": "Use a real date cell, not typed text.",
+   "examples": [
+    {
+     "Row": 2,
+     "Job": "SHP1000",
+     "As received": "22-02-2026",
+     "Read as": "22 Feb 2026"
+    },
+    {
+     "Row": 17,
+     "Job": "SHP1015",
+     "As received": "13-08-2025",
+     "Read as": "13 Aug 2025"
+    },
+    {
+     "Row": 22,
+     "Job": "SHP1020",
+     "As received": "08/05/2025",
+     "Read as": "05 Aug 2025"
+    },
+    {
+     "Row": 77,
+     "Job": "SHP1075",
+     "As received": "20-09-2025",
+     "Read as": "20 Sep 2025"
+    },
+    {
+     "Row": 102,
+     "Job": "SHP1100",
+     "As received": "05/18/2025",
+     "Read as": "18 May 2025"
+    }
+   ]
+  },
+  {
+   "id": "date_unsure",
+   "title": "Dates that can be read two ways",
+   "count": 3,
+   "action": "Flagged",
+   "send_back": true,
+   "impact": "₹11.2 lakh of revenue may sit in the wrong month",
+   "why": "Day and month are both 12 or below, and both readings fall inside the year. I used the style rule above and marked the jobs.",
+   "ask": "Confirm the booking date of these jobs.",
+   "examples": [
+    {
+     "Row": 22,
+     "Job": "SHP1020",
+     "As received": "08/05/2025",
+     "Read as": "05 Aug 2025",
+     "Could be": "08 May 2025"
+    },
+    {
+     "Row": 47,
+     "Job": "SHP1045",
+     "As received": "06-05-2025",
+     "Read as": "06 May 2025",
+     "Could be": "05 Jun 2025"
+    },
+    {
+     "Row": 197,
+     "Job": "SHP1195",
+     "As received": "12-08-2025",
+     "Read as": "12 Aug 2025",
+     "Could be": "08 Dec 2025"
+    }
+   ]
+  },
+  {
+   "id": "rep_missing",
+   "title": "No salesperson",
+   "count": 6,
+   "action": "Flagged",
+   "send_back": true,
+   "impact": "₹25.0 lakh of revenue is credited to nobody",
+   "why": "Kept in all totals and shown as Unassigned, outside the ranking. I did not guess: every customer is handled by several reps, so the customer does not tell us who it was.",
+   "ask": "Fill in the salesperson.",
+   "examples": [
+    {
+     "Row": 10,
+     "Job": "SHP1008",
+     "Branch": "INZ04 Mumbai",
+     "Customer": "ONGC Ltd",
+     "Revenue": "563,460.69"
+    },
+    {
+     "Row": 36,
+     "Job": "SHP1034",
+     "Branch": "SDL Delhi",
+     "Customer": "Infosys BPO",
+     "Revenue": "710,648.13"
+    },
+    {
+     "Row": 69,
+     "Job": "SHP1067",
+     "Branch": "INZ01 Delhi",
+     "Customer": "Pidilite Industries",
+     "Revenue": "552,094.13"
+    },
+    {
+     "Row": 94,
+     "Job": "SHP1092",
+     "Branch": "INZ15 Delhi",
+     "Customer": "Reliance Industries",
+     "Revenue": "502,785.23"
+    },
+    {
+     "Row": 136,
+     "Job": "SHP1134",
+     "Branch": "INZ15 Delhi",
+     "Customer": "Bajaj Auto",
+     "Revenue": "105,118.04"
+    }
+   ]
+  },
+  {
+   "id": "customer_missing",
+   "title": "No customer name",
+   "count": 2,
+   "action": "Flagged",
+   "send_back": true,
+   "impact": "₹8.9 lakh of revenue has no customer",
+   "why": "Kept in totals and shown as Unknown customer.",
+   "ask": "Fill in the customer.",
+   "examples": [
+    {
+     "Row": 19,
+     "Job": "SHP1017",
+     "Branch": "INZ06 Gandhidham",
+     "Salesperson": "Sneha Joshi",
+     "Revenue": "662,017.44"
+    },
+    {
+     "Row": 90,
+     "Job": "SHP1088",
+     "Branch": "INZ01 Delhi",
+     "Salesperson": "Ananya Das",
+     "Revenue": "223,607.18"
+    }
+   ]
+  },
+  {
+   "id": "branch_case",
+   "title": "Branch names in mixed case",
+   "count": 5,
+   "action": "Fixed",
+   "send_back": false,
+   "impact": "No change to totals. Five branches would each split in two",
+   "why": "INZ02 - DELHI and INZ02 - Delhi are one branch. I match on the code and tidy the city name.",
+   "ask": "",
+   "examples": [
+    {
+     "Row": 14,
+     "Job": "SHP1012",
+     "As received": "INZ02 - DELHI",
+     "Clean": "INZ02 Delhi"
+    },
+    {
+     "Row": 47,
+     "Job": "SHP1045",
+     "As received": "INZ09 - BANGALORE",
+     "Clean": "INZ09 Bangalore"
+    },
+    {
+     "Row": 80,
+     "Job": "SHP1078",
+     "As received": "INZ10 - CHENNAI",
+     "Clean": "INZ10 Chennai"
+    },
+    {
+     "Row": 112,
+     "Job": "SHP1110",
+     "As received": "INZ01 - DELHI",
+     "Clean": "INZ01 Delhi"
+    },
+    {
+     "Row": 157,
+     "Job": "SHP1155",
+     "As received": "SDL - DELHI",
+     "Clean": "SDL Delhi"
+    }
+   ]
+  },
+  {
+   "id": "branch_codes",
+   "title": "Several codes for one city",
+   "count": 6,
+   "action": "Flagged",
+   "send_back": true,
+   "impact": "No change to totals. Affects branch comparison only",
+   "why": "I kept each code as its own branch, because merging real branches would hide poor ones. SDL also breaks the INZ pattern.",
+   "ask": "Confirm which codes are separate branches.",
+   "examples": [
+    {
+     "City": "Delhi",
+     "Codes": "INZ01, INZ02, INZ15, SDL",
+     "Jobs": 99
+    },
+    {
+     "City": "Mumbai",
+     "Codes": "INZ03, INZ04",
+     "Jobs": 40
+    }
+   ]
+  },
+  {
+   "id": "lcl_containers",
+   "title": "LCL jobs with a container count",
+   "count": 78,
+   "action": "Flagged",
+   "send_back": true,
+   "impact": "None. Containers are not used in any figure",
+   "why": "LCL means sharing part of a container, so 1 to 20 containers per LCL job looks wrong. Either the type or the count is off, so I report neither per-container revenue nor volume.",
+   "ask": "Say what Containers means for LCL, or record CBM.",
+   "examples": [
+    {
+     "Row": 2,
+     "Job": "SHP1000",
+     "Type": "LCL",
+     "Containers": "5",
+     "Lane": "INMUN-AEDXB"
+    },
+    {
+     "Row": 4,
+     "Job": "SHP1002",
+     "Type": "LCL",
+     "Containers": "15",
+     "Lane": "INMUN-NLRTM"
+    },
+    {
+     "Row": 5,
+     "Job": "SHP1003",
+     "Type": "LCL",
+     "Containers": "7",
+     "Lane": "INMAA-DEHAM"
+    },
+    {
+     "Row": 9,
+     "Job": "SHP1007",
+     "Type": "LCL",
+     "Containers": "3",
+     "Lane": "INMUN-AEDXB"
+    },
+    {
+     "Row": 11,
+     "Job": "SHP1009",
+     "Type": "LCL",
+     "Containers": "3",
+     "Lane": "INMUN-NLRTM"
+    }
+   ]
+  },
+  {
+   "id": "rep_spread",
+   "title": "Customers with several salespeople",
+   "count": 20,
+   "action": "Flagged",
+   "send_back": true,
+   "impact": "None on totals. The ranking shows who booked, not who owns the account",
+   "why": "The brief calls the salesperson the owner of the customer, but customers here have more than one.",
+   "ask": "Confirm whether this column is the owner or the booker.",
+   "examples": [
+    {
+     "Customer": "Reliance Industries",
+     "Salespeople": 8
+    },
+    {
+     "Customer": "ITC Ltd",
+     "Salespeople": 8
+    },
+    {
+     "Customer": "Asian Paints",
+     "Salespeople": 7
+    },
+    {
+     "Customer": "Godrej Industries",
+     "Salespeople": 7
+    },
+    {
+     "Customer": "Coal India",
+     "Salespeople": 7
+    }
+   ]
+  }
+ ]
+}
