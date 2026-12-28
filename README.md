@@ -15,9 +15,20 @@ I built on the file I was given and did not make up the missing data.
 | Asked for | What the app does |
 |---|---|
 | Average days from invoice to payment | The card says "No data" and why |
-| Unpaid over 60 days; delivered with no invoice | Not shown. The rules are written and tested in `metrics.ts`, and need the columns to be mapped in `clean.py` |
-| Mode and direction filters | All jobs are sea exports, so these filters would do nothing. FCL/LCL is offered instead. Both filters appear by themselves if the data ever has more than one value |
+| Unpaid over 60 days; delivered with no invoice | Not shown, and the page says why. Built and tested, ready for a file with those columns |
+| Mode and direction filters | Present, but every job is a sea export, so each has one choice. FCL/LCL is added as an extra filter |
 | Zones West, North, South, East | Assumed from the branch city. Delhi is North, Mumbai and Gandhidham are West, Bangalore and Chennai are South |
+
+### If the full file arrives
+
+```bash
+python pipeline/clean_csv.py data/shipments.csv data/fx_rates.csv
+npm run build
+```
+
+This cleaner reads the columns in the brief and fills in everything above. It leaves cancelled jobs out of revenue. The rates file (`currency,rate`) is needed only for amounts not in INR; it stops if a rate is missing, because a guessed rate gives wrong totals.
+
+I tested it on 1,500 made-up rows, in a separate copy, against answers worked out separately. Revenue, GP, job count, days to payment and all three exception counts matched. It has not seen SAR's real file, so read the report it prints first. No made-up shipment data is in this repo or the live app.
 
 ## Run it
 
@@ -90,7 +101,7 @@ Zonal heads would get one more read policy, for enquiries in their zone. I would
 
 ## With another week
 
-1. Get the full file, or confirm this one is right, then switch on the payment and invoice checks.
+1. Get the full file, or confirm this one is right, then run the second cleaner on it.
 2. Put the dashboard behind login. It shows customer names and margins.
 3. Let branches upload a file and see its errors before it is accepted.
 4. Move enquiries to Supabase with the policies above, and link won enquiries to jobs.
@@ -100,7 +111,9 @@ Zonal heads would get one more read policy, for enquiries in their zone. I would
 
 | Path | What it does |
 |---|---|
-| `pipeline/clean.py` | All cleaning, and the before and after figures |
+| `pipeline/clean.py` | Cleans the sheet we were sent, and works out the before and after figures |
+| `pipeline/clean_csv.py` | Cleans the file the brief describes, if it arrives |
+| `TESTING.md` | Edge cases tried, what broke and how it was fixed |
 | `src/lib/metrics.ts` | All dashboard calculations and exception rules |
 | `src/lib/enquiries.ts` | Stages, due dates, form checks, storage |
 | `src/components/` | The three pages |

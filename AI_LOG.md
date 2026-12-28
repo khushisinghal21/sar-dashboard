@@ -1,11 +1,11 @@
 # AI log
 
-Claude wrote nearly all of the code, the cleaning script, the tests and the first draft of these documents, in one long session. It was given the brief and the dataset link.
+Claude wrote nearly all of the code, the cleaning script, the tests and the first draft of these documents, in one session. It was given the brief and the dataset link.
 
 ## Prompts
 
 1. The assignment brief, the dataset link, and the instruction to do the assignment.
-2. _Khushi to add: your real follow-up prompts_
+2. "fix the gaps, test the edge cases, record where it goes wrong and fix it"
 3. _Khushi to add_
 
 ## Where the AI got it wrong
@@ -19,6 +19,12 @@ In the first cleaning script, sentences such as "Adds ₹39.9 lakh of revenue" w
 
 **3. Its first chart colours failed a contrast check.**
 The first pair, teal and pale grey, was run through a colour checker, which failed it. The teal was replaced with a stronger blue. The grey stayed for cost, as background, with figures printed beside every bar.
+
+**4. Its own tests passed while real faults were there.**
+All 23 tests passed on the first version. Asked to test edge cases, it tried to break the app and found 9 of 15 browser checks failing. The worst: typing a new follow-up date saved the wrong one, 5 Nov 2027 instead of 15 Jan 2027. The full list is in [TESTING.md](TESTING.md).
+
+**5. The second cleaner dropped jobs without saying so.**
+A job with a blank booking date disappeared from the totals and from the report. A test that every left-out row must be reported caught it. A 1,500-row trial then found that blank payment dates were written as `NaN`, which broke the build even though every cleaner test passed.
 
 ## Where it helped
 
