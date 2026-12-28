@@ -12,12 +12,14 @@ trusting it on the real file.
 from __future__ import annotations
 
 import json
+import math
+import re
 import sys
 from pathlib import Path
 
 import pandas as pd
 
-from clean import OUT, parse_date, parse_money
+from clean import OUT, parse_money
 
 NEEDED = ["job_no", "booking_date", "branch", "zone", "salesperson", "customer", "mode", "direction", "origin",
           "destination", "revenue", "cost", "currency", "invoice_date", "payment_date", "status"]
@@ -27,6 +29,46 @@ KNOWN = {
     "direction": {"import": "Import", "imp": "Import", "export": "Export", "exp": "Export"},
     "status": {"booked": "Booked", "in transit": "In transit", "delivered": "Delivered", "cancelled": "Cancelled", "canceled": "Cancelled"},
 }
+
+
+MARKS = {"$": "USD", "US$": "USD", "€": "EUR", "£": "GBP", "₹": "INR", "RS": "INR", "RS.": "INR"}
+
+
+def money(text: str, currency: str) -> float | None:
+    """Read an amount. A mark that disagrees with the currency column is an error, not something to strip."""
+    m = re.fullmatch(r"([^\d(\-]*?)\s*(-?\(?\d[\d,.]*\)?)\s*([^\d]*)", text)
+    if not m:
+        raise ValueError(f"Not an amount: {text!r}")
+    for mark in (m[1].strip().upper(), m[3].strip().upper()):
+        if mark and MARKS.get(mark, mark) != currency:
+            raise ValueError(f"{text} does not match {currency}")
+    return parse_money(m[2])
+
+
+def day_first(values: pd.Series, sep: str) -> bool | None:
+    """Work out the style of 03/04/2026 from the rows that can only be read one way. None means they do not settle it."""
+    parts = values.str.extract(rf"^(\d{{1,2}}){sep}(\d{{1,2}}){sep}\d{{4}}").dropna().astype(int)
+    day, month = (parts[0] > 12).any(), (parts[1] > 12).any()
+    return None if day == month else bool(day)
+
+
+def read_date(text: str, style: dict[str, bool | None]) -> tuple[pd.Timestamp, pd.Timestamp | None]:
+    """(date, other possible reading). The second is None when the date is certain."""
+    text = re.sub(r"[ T]\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?$", "", text)
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        return pd.to_datetime(text, format="%Y-%m-%d"), None
+    if re.fullmatch(r"\d{1,2}[- ][A-Za-z]{3}[- ]\d{4}", text):
+        return pd.to_datetime(text.replace(" ", "-").title(), format="%d-%b-%Y"), None
+    m = re.fullmatch(r"(\d{1,2})([/-])(\d{1,2})\2(\d{4})", text)
+    if not m:
+        raise ValueError(f"Unknown date style: {text}")
+    a, b, year = int(m[1]), int(m[3]), int(m[4])
+    first = style[m[2]]
+    settled = first is not None or a > 12 or b > 12 or a == b
+    if first is None:
+        first = b <= 12  # day first, as written in India, unless that is impossible
+    day, month = (a, b) if first else (b, a)
+    return pd.Timestamp(year, month, day), None if settled else pd.Timestamp(year, day, month)
 
 
 def attempt(fn, value):
@@ -43,7 +85,11 @@ def clean_csv(raw: pd.DataFrame, rates: dict[str, float], today: str) -> tuple[l
     lacking = [c for c in NEEDED if c not in df.columns]
     if lacking:
         raise ValueError(f"Missing columns: {', '.join(lacking)}")
+    for c, r in rates.items():
+        if not (math.isfinite(r) and r > 0):
+            raise ValueError(f"The rate for {c} must be a number above 0")
     df = df[NEEDED].map(lambda v: "" if pd.isna(v) else " ".join(str(v).split()))
+    df = df[(df != "").any(axis=1)]  # empty rows are not jobs
     as_received = df.copy()
     df["row"] = df.index + 2
     issues: list[dict] = []
@@ -82,7 +128,8 @@ def clean_csv(raw: pd.DataFrame, rates: dict[str, float], today: str) -> tuple[l
     for col in ("booking_date", "invoice_date", "payment_date"):
         if col == "booking_date":
             note("booking_blank", "No booking date", df[col] == "", "Excluded", "Job left out", "It cannot be placed in a month.", "Fill in the booking date.", ["customer", "revenue"])
-        got = df[col].map(lambda v: (None, False) if v == "" else attempt(lambda x: parse_date(x), v))
+        style = {sep: day_first(df[col], sep) for sep in "/-"}
+        got = df[col].map(lambda v: (None, False) if v == "" else attempt(lambda x: read_date(x, style), v))
         df[col + "_alt"] = got.map(lambda g: g[0][1] if g[0] else None)
         note(f"{col}_bad", f"Unreadable {col.replace('_', ' ')}", got.map(lambda g: g[1]), "Excluded" if col == "booking_date" else "Flagged",
              "Job left out" if col == "booking_date" else "Treated as blank", "The text is not a real date in a known style.", "Enter a real date.", [col])
@@ -91,7 +138,7 @@ def clean_csv(raw: pd.DataFrame, rates: dict[str, float], today: str) -> tuple[l
     lo, hi = (clear.min(), clear.max()) if len(clear) else ("9999", "0000")
     df["date_unsure"] = df["booking_date_alt"].map(lambda a: not pd.isna(a) and lo <= a.strftime("%Y-%m-%d") <= hi)
     note("date_unsure", "Booking dates that can be read two ways", df["date_unsure"], "Flagged", "May sit in the wrong month",
-         "Read dashes as day first and slashes as month first.", "Confirm the date.", ["booking_date"])
+         "No other row settles whether the day or the month comes first, so I read the day first.", "Confirm the date.", ["booking_date"])
     inv, pay, book = (df[c].fillna("") for c in ("invoice_date", "payment_date", "booking_date"))
     df["pay_before_invoice"] = (inv != "") & (pay != "") & (pay < inv)
     note("pay_before_invoice", "Paid before invoiced", df["pay_before_invoice"], "Flagged", "Left out of average days to payment",
@@ -101,17 +148,17 @@ def clean_csv(raw: pd.DataFrame, rates: dict[str, float], today: str) -> tuple[l
     note("future", "Dates in the future", (inv > today) | (pay > today) | (book > today), "Flagged", "None on totals", "Later than the day this ran.", "Correct the dates.", ["booking_date", "invoice_date", "payment_date"])
 
     # --- Money
-    plain = {c: pd.to_numeric(raw.set_axis([str(x).strip().lower().replace(" ", "_") for x in raw.columns], axis=1)[c], errors="coerce") for c in ("revenue", "cost")}
+    plain = {c: pd.to_numeric(raw.set_axis([str(x).strip().lower().replace(" ", "_") for x in raw.columns], axis=1)[c], errors="coerce").loc[df.index] for c in ("revenue", "cost")}
+    df["currency"] = df["currency"].str.upper().replace(MARKS)
     df["money_bad"] = False
     for col in ("revenue", "cost"):
-        got = df[col].map(lambda v: attempt(parse_money, v))
+        got = pd.Series([attempt(lambda v: money(v, c), v) for v, c in zip(df[col], df["currency"])], index=df.index)
         bad = got.map(lambda g: g[0] is None)
-        note(f"{col}_bad", f"{col.title()} blank or unreadable", bad, "Excluded", "Job left out", "Profit cannot be worked out without it.", f"Enter the {col}.", [col])
+        note(f"{col}_bad", f"{col.title()} blank or unreadable", bad, "Excluded", "Job left out", "Profit cannot be worked out without it. This includes amounts marked with a different currency from the currency column.", f"Enter the {col}.", [col, "currency"])
         note(f"{col}_text", f"{col.title()} stored as text", ~bad & plain[col].isna(), "Fixed", "Adds amounts that SUM() skipped", "Removed the currency mark and commas.", "Enter a plain number.", [col])
         df[col] = got.map(lambda g: g[0]).astype(float)
         note(f"{col}_negative", f"Negative {col}", df[col] < 0, "Flagged", "Kept in totals", "It may be a credit note.", "Confirm the amount.", [col])
         df["money_bad"] |= bad
-    df["currency"] = df["currency"].str.upper().replace({"₹": "INR", "RS": "INR", "RS.": "INR"})
     note("currency_blank", "No currency", df["currency"] == "", "Excluded", "Job left out", "Reading dollars as rupees would be badly wrong, so I did not assume INR.", "Fill in the currency.", ["revenue", "currency"])
     use = ~df["money_bad"] & df["booking_date"].notna() & (df["currency"] != "") & (df["job_no"] != "")
     rate = {"INR": 1.0, **rates}
@@ -126,9 +173,11 @@ def clean_csv(raw: pd.DataFrame, rates: dict[str, float], today: str) -> tuple[l
     note("job_blank", "No job number", df["job_no"] == "", "Excluded", "Job left out", "It cannot be checked for duplicates.", "Fill in the job number.", ["customer", "revenue"])
     exact = df.duplicated(NEEDED, keep="first") & (df["job_no"] != "")
     note("duplicates", "Same job entered twice", exact, "Excluded", "Second copy left out", "Every column matches.", "Remove the extra row.", ["customer", "revenue"])
-    clash = df["job_no"].duplicated(keep="first") & ~exact & (df["job_no"] != "")
-    note("clash", "One job number, different details", clash, "Excluded", "Only the first row is counted", "Counting both would count the job twice. A person must say which is right.", "Say which row is right.", ["customer", "revenue", "status"])
     cancelled = df["status"] == "Cancelled"
+    # Of several rows for one job, count the first usable one that is not cancelled.
+    order = (~use * 2 + cancelled * 1).sort_values(kind="stable").index
+    clash = df["job_no"].reindex(order).duplicated(keep="first").reindex(df.index) & ~exact & (df["job_no"] != "")
+    note("clash", "One job number, different details", clash, "Excluded", "Only one row is counted", "Counting both would count the job twice. I kept the first usable row that is not cancelled.", "Say which row is right.", ["customer", "revenue", "status"])
     note("cancelled", "Cancelled jobs", cancelled & use & ~exact & ~clash, "Excluded", "Removed from revenue, GP and job count", "A cancelled job earns nothing.", "", ["revenue", "status"])
 
     # --- Before and after. "As received" is SUM() of the raw columns, whatever the currency.
@@ -173,6 +222,8 @@ def main() -> None:
     if len(sys.argv) > 2:
         table = pd.read_csv(sys.argv[2])
         rates = {str(c).strip().upper(): float(r) for c, r in zip(table["currency"], table["rate"])}
+        if len(rates) != len(table):
+            sys.exit("The rates file lists a currency twice")
     jobs, quality = clean_csv(raw, rates, pd.Timestamp.now().strftime("%Y-%m-%d"))
     (OUT / "shipments.json").write_text("[\n" + ",\n".join(json.dumps(j, ensure_ascii=False, allow_nan=False) for j in jobs) + "\n]\n")
     (OUT / "quality.json").write_text(json.dumps(quality, indent=1, ensure_ascii=False, allow_nan=False) + "\n")
