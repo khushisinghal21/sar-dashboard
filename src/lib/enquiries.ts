@@ -60,10 +60,12 @@ export function validate(d: Draft, today: string): Partial<Record<keyof Draft, s
 
 // ---- Storage. The only part to replace when moving to Supabase. ----
 const KEY = 'sar-enquiries-v1'
+const isDate = (d: unknown) => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d)
 /** One damaged entry must not take the whole page down. */
 const readable = (e: Partial<Enquiry> | null): e is Enquiry =>
-  !!e && ['id', 'owner', 'customer', 'contact', 'origin', 'destination', 'followUp'].every((k) => typeof e[k as keyof Enquiry] === 'string') &&
-  STAGES.includes(e.stage as Stage) && Array.isArray(e.history) && e.history.length > 0
+  !!e && ['id', 'owner', 'customer', 'contact', 'origin', 'destination', 'unit'].every((k) => typeof e[k as keyof Enquiry] === 'string') &&
+  STAGES.includes(e.stage as Stage) && (e.mode === 'Air' || e.mode === 'Sea') && Number.isFinite(e.volume) && isDate(e.followUp) &&
+  Array.isArray(e.history) && e.history.length > 0 && e.history.every((h) => !!h && isDate(h.at))
 export function load(): Enquiry[] {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '[]')
