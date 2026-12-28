@@ -48,7 +48,7 @@ These were in `clean_csv.py`, the cleaner for the file we have not received:
 
 | Case | What went wrong | Fix |
 |---|---|---|
-| Dates like 03/02/2026 in a day-first file | Read as 2 March, because that rule came from SAR's sheet. No warning | The style is learned from the rows that can only be read one way |
+| Dates like 03/02/2026 in a day-first file | Read as 2 March, because that rule came from SAR's sheet | The style is learned from the rows that can only be read one way |
 | "INR 500" in a row marked USD | Read as 500 dollars | Left out and reported |
 | First of two rows for a job is unusable or cancelled | The good row was dropped too, so the job was lost | The first usable row that is not cancelled is kept |
 | Dates with a time, or like 10-Jan-2026 | Job left out | Read correctly |
