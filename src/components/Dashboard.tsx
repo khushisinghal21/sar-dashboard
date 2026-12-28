@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import quality from '../data/quality.json'
 import data from '../data/shipments.json'
 import { dayName, inr, inrFull, monthName, pct, signed, today } from '../lib/format'
 import {
@@ -79,7 +80,7 @@ export default function Dashboard() {
         <p className="note">Select a row to filter the page. The gap compares GP % with the average of the rows in that table.</p>
         <Compare groups={v.zones} name="Zone" selected={f.zone} onPick={(z) => set('zone', f.zone === z ? '' : z)} />
         <Compare groups={v.branches} name="Branch" selected={f.branch} onPick={(b) => set('branch', f.branch === b ? '' : b)} />
-        <p className="note">Treat branch GP % as a prompt for a question, not a verdict. Branches have only 14 to 30 jobs each for the year, one job can move a branch by up to 1.2 points, and dealing the same jobs out at random gives a spread this wide about 4 times in 10.</p>
+        <p className="note">Treat branch GP % as a prompt for a question, not a verdict. {quality.source === 'sheet' && 'Branches have only 14 to 30 jobs each for the year, one job can move a branch by up to 1.2 points, and dealing the same jobs out at random gives a spread this wide about 4 times in 10.'}</p>
       </section>
 
       <div className="two">
