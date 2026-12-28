@@ -2,7 +2,7 @@
 
 A dashboard, a data quality report and an enquiry tracker, built for the AI Product Engineer Intern assignment.
 
-- **Live URL:** _add after deploying_
+- **Live URL:** https://khushisinghal21.github.io/sar-dashboard/
 - **Pages:** Dashboard, Data quality (full report), Enquiries
 - **AI log:** [AI_LOG.md](AI_LOG.md)
 
@@ -47,7 +47,7 @@ python pipeline/clean.py
 pytest pipeline
 ```
 
-To deploy, import the repo in Vercel. It detects Vite and needs no settings.
+The live site is on GitHub Pages, served from the `gh-pages` branch, which holds only the built files. To update it, run `npm run deploy`. A push to `main` alone does not change the live site.
 
 ## Data quality in short
 
