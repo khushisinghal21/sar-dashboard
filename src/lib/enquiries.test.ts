@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { dueState, moveTo, validate, type Draft, type Enquiry } from './enquiries'
+import { dueState, goodFollowUp, moveTo, validate, type Draft, type Enquiry } from './enquiries'
 
 const draft: Draft = { owner: 'Priya Nair', customer: 'Acme', contact: 'Ravi', mode: 'Sea', origin: 'INNSA', destination: 'AEJEA', volume: 2, unit: 'TEU', followUp: '2026-01-10' }
 const e: Enquiry = { ...draft, id: '1', stage: 'New', history: [{ stage: 'New', at: '2026-01-01' }] }
@@ -17,4 +17,10 @@ it('moves only along allowed stages and keeps history', () => {
 it('checks the form', () => {
   expect(validate(draft, '2026-01-10')).toEqual({})
   expect(Object.keys(validate({ ...draft, customer: ' ', destination: 'INNSA', volume: 0, followUp: '2026-01-09' }, '2026-01-10')).sort()).toEqual(['customer', 'destination', 'followUp', 'volume'])
+})
+it('refuses endless volumes and mistyped years', () => {
+  expect(validate({ ...draft, volume: Infinity }, '2026-01-10').volume).toBeTruthy()
+  expect(goodFollowUp('2062-01-01', '2026-01-10')).toBe(false)
+  expect(goodFollowUp('20266-01-01', '2026-01-10')).toBe(false)
+  expect(goodFollowUp('2027-01-10', '2026-01-10')).toBe(true)
 })
