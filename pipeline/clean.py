@@ -253,8 +253,8 @@ def main() -> None:
     quality = {"source": "sheet", "rows_received": len(raw), "period": [ok["date"].min().strftime("%Y-%m-%d"), ok["date"].max().strftime("%Y-%m-%d")],
                "bridge": bridge(raw, df), "issues": issues(raw, df)}
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "shipments.json").write_text("[\n" + ",\n".join(json.dumps(r, ensure_ascii=False) for r in records) + "\n]\n")
-    (OUT / "quality.json").write_text(json.dumps(quality, indent=1, ensure_ascii=False) + "\n")
+    (OUT / "shipments.json").write_text("[\n" + ",\n".join(json.dumps(r, ensure_ascii=False, allow_nan=False) for r in records) + "\n]\n")
+    (OUT / "quality.json").write_text(json.dumps(quality, indent=1, ensure_ascii=False, allow_nan=False) + "\n")
     print(json.dumps(quality["bridge"], indent=1))
     for i in quality["issues"]:
         print(f'{i["count"]:>4}  {i["action"]:<9} {i["title"]}  |  {i["impact"]}')

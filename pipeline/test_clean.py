@@ -76,3 +76,32 @@ def test_all_dates_in_the_year():
     out = json.loads((OUT / "shipments.json").read_text())
     dates = [datetime.strptime(j["date"], "%Y-%m-%d") for j in out]
     assert min(dates) >= datetime(2025, 4, 1) and max(dates) <= datetime(2026, 3, 31)
+
+
+# ---- Edge cases: change one cell of the real sheet and check what happens ----
+def changed(raw, column, value, row=1):
+    out = raw.copy().astype(object)
+    out.loc[row, column] = value
+    return out
+
+
+@pytest.mark.parametrize("column,value,message", [
+    ("Shipment Date", None, "Blank date"), ("Shipment Date", "31-02-2026", ""), ("Revenue (INR)", None, "Blank revenue"),
+    ("Revenue (INR)", "USD 500", ""), ("Zone", "INZ20 - Kolkata", "City without a zone"), ("Shipment ID", None, "Blank job number"),
+])
+def test_faults_we_cannot_fix_stop_the_run(raw, column, value, message):
+    with pytest.raises(ValueError, match=message or None):
+        clean(changed(raw, column, value))
+
+
+def test_safe_faults_are_fixed(raw, df):
+    assert clean(changed(raw, "Revenue (INR)", "₹2,13,978.48"))["revenue"].sum() == pytest.approx(df["revenue"].sum())
+    assert clean(changed(raw, "Zone", " inz02-DELHI "))["branch"].nunique() == 9
+    assert clean(changed(raw, "Sales Rep", "   "))["rep"].isna().sum() == df["rep"].isna().sum() + 1
+
+
+def test_copy_with_a_messy_id_is_still_a_duplicate(raw):
+    copy = raw.copy().astype(object)
+    copy.loc[2] = copy.loc[1]
+    copy.loc[2, "Shipment ID"] = "shp1001 "
+    assert clean(copy)["is_duplicate"].sum() == 3
