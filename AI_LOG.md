@@ -6,6 +6,7 @@ Claude wrote nearly all of the code, the cleaning script, the tests and the firs
 
 1. The assignment brief, the dataset link, and the instruction to do the assignment.
 2. "fix the gaps, test the edge cases, record where it goes wrong and fix it"
+3. "are you done with all the edge cases check again"
 
 ## What I would ask for first next time
 
