@@ -393,6 +393,48 @@
    ]
   },
   {
+   "id": "port_code",
+   "title": "Port codes that are not five letters",
+   "count": 24,
+   "action": "Flagged",
+   "send_back": true,
+   "impact": "None on totals. Routes would not match other systems",
+   "why": "Standard port codes have five letters. INNSAV does not. INNSAV is probably INNSA (Nhava Sheva), but I left the code as received.",
+   "ask": "Confirm the port and use the standard code.",
+   "examples": [
+    {
+     "Row": 17,
+     "Job": "SHP1015",
+     "Lane": "INNSAV-USNYC",
+     "Branch": "SDL Delhi"
+    },
+    {
+     "Row": 19,
+     "Job": "SHP1017",
+     "Lane": "INNSAV-USNYC",
+     "Branch": "INZ06 Gandhidham"
+    },
+    {
+     "Row": 26,
+     "Job": "SHP1024",
+     "Lane": "INNSAV-USNYC",
+     "Branch": "INZ01 Delhi"
+    },
+    {
+     "Row": 28,
+     "Job": "SHP1026",
+     "Lane": "INNSAV-USNYC",
+     "Branch": "INZ01 Delhi"
+    },
+    {
+     "Row": 38,
+     "Job": "SHP1036",
+     "Lane": "INNSAV-USNYC",
+     "Branch": "INZ02 Delhi"
+    }
+   ]
+  },
+  {
    "id": "lcl_containers",
    "title": "LCL jobs with a container count",
    "count": 78,

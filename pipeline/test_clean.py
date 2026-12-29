@@ -124,6 +124,11 @@ def test_negative_amounts_are_reported(raw):
     assert report(changed(raw, "Revenue (INR)", -100.0))[0]["minus"]["count"] == 1
 
 
+def test_odd_port_codes_are_reported(raw):
+    lanes = raw.drop_duplicates("Shipment ID")["Tradelane"]
+    assert report(raw)[0]["port_code"]["count"] == lanes.str.contains("INNSAV").sum() == 24
+
+
 def test_a_clean_sheet_makes_an_empty_report_without_crashing(raw):
     good = raw[raw["Revenue (INR)"].map(lambda v: not isinstance(v, str)) & raw["GP (INR)"].notna()].iloc[:4]
     found, _ = report(good.reset_index(drop=True))

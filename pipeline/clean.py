@@ -180,6 +180,8 @@ def issues(raw: pd.DataFrame, df: pd.DataFrame) -> list[dict]:
     unsure = ok[ok["date_unsure"]]
     text_date = df.assign(orig=raw_text)[df["date_was_text"]]
     lcl = ok[ok["type"] == "LCL"]
+    odd_port = ok[~ok["lane"].str.fullmatch(r"[A-Z]{5}-[A-Z]{5}")]
+    odd_codes = sorted({c for lane in odd_port["lane"] for c in lane.split("-") if len(c) != 5})
     reps = ok.groupby("customer")["rep"].nunique()
     codes = ok.groupby("city")["code"].agg(lambda s: sorted(set(s)))
     codes = codes[codes.map(len) > 1]
@@ -242,6 +244,11 @@ def issues(raw: pd.DataFrame, df: pd.DataFrame) -> list[dict]:
              why="I kept each code as its own branch, because merging real branches would hide poor ones. SDL also breaks the INZ pattern.",
              ask="Confirm which codes are separate branches.",
              examples=[{"City": c, "Codes": ", ".join(v), "Jobs": int((ok["city"] == c).sum())} for c, v in codes.items()]),
+        dict(id="port_code", title="Port codes that are not five letters", count=len(odd_port), action="Flagged", send_back=True,
+             impact="None on totals. Routes would not match other systems",
+             why=f"Standard port codes have five letters. {', '.join(odd_codes)} does not. INNSAV is probably INNSA (Nhava Sheva), but I left the code as received.",
+             ask="Confirm the port and use the standard code.",
+             examples=rows(odd_port, Lane=lambda r: r["lane"], Branch=lambda r: r["branch"])),
         dict(id="lcl_containers", title="LCL jobs with a container count", count=len(lcl), action="Flagged", send_back=True,
              impact="None. Containers are not used in any figure",
              why="LCL means sharing part of a container, so 1 to 20 containers per LCL job looks wrong. Either the type or the count is off, so I report neither per-container revenue nor volume.",
