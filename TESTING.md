@@ -57,6 +57,18 @@ These were in `clean_csv.py`, the cleaner for the file we have not received:
 
 What the second round confirmed: the KPI cards match a separate calculation, made straight from the Excel file, in 1,014 filter combinations. The ranking order is right both ways. An axe accessibility scan found nothing on any page. No page scrolls sideways at 320, 768 or 1024 px. Typing stays quick with 500 enquiries.
 
+## Third round, after submitting
+
+| Case | What went wrong | Fix |
+|---|---|---|
+| Port codes | 24 jobs use INNSAV, which has six letters. The report had missed it | Flagged as a data issue |
+| READ ME tab in the workbook | Names a different role. Not mentioned anywhere | Now on the Data quality page and in the README |
+| High contrast mode | The chart bars disappeared | They keep their colours |
+
+What it confirmed, against figures worked out straight from the Excel file: the zone, branch and salesperson tables for the whole year and four single months, the month figures, and the jobs needing attention, in order, at all four margin levels. Follow-up dates are right in time zones on both sides of the date line. Everything can be reached by keyboard, and text at 200% does not cause sideways scrolling. These checks are in `tests/tables_and_conditions.py`.
+
+Not tested: Safari and Firefox. All browser checks ran in Chromium.
+
 ## Held up from the start
 
 Broken storage, a browser that refuses to save, a volume of 0.5, an endless volume, two tabs open at once, HTML typed as a name, filters that match nothing, a date such as 31-02-2026, an unknown city, a blank revenue.
