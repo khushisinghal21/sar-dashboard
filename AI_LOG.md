@@ -7,6 +7,15 @@ Claude wrote nearly all of the code, the cleaning script, the tests and the firs
 1. The assignment brief, the dataset link, and the instruction to do the assignment.
 2. "fix the gaps, test the edge cases, record where it goes wrong and fix it"
 
+## What I would ask for first next time
+
+I did not use this prompt. Looking back, these four points in the first prompt would have caught problems earlier:
+
+1. Compare the sheet with the brief and say what is missing. Do not make up any data.
+2. List every data problem with example rows, and say whether each was fixed, removed or flagged.
+3. Show revenue and GP before and after cleaning, and check the totals with a second method.
+4. Then build the dashboard, and try to break it before saying it is done.
+
 ## Where the AI got it wrong
 
 **1. It claimed something about branch margins without checking.**
