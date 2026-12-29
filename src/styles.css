@@ -88,3 +88,4 @@ form .primary { grid-column: 1 / -1; justify-self: start; padding: 8px 22px }
   .two { grid-template-columns: 1fr }
 }
 @media (max-width: 520px) { .board, form { grid-template-columns: 1fr } nav a { padding: 12px 8px } .months button { grid-template-columns: 70px 1fr 66px } .months button span:last-child { display: none } }
+@media (forced-colors: active) { .barcol i, i.gp, i.cost { forced-color-adjust: none } } /* keep bars visible in high contrast mode */
