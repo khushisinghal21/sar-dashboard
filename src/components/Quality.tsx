@@ -67,7 +67,8 @@ function Mismatch() {
         <h2>The file does not match the brief</h2>
         <p>
           The brief describes shipments.csv with about 1,500 jobs over 3 months, 4 zones and 12 branches. The file shared had 200 rows over 12 months and 9 branch codes.
-          It has no invoice date, payment date, status, currency, mode or direction.
+          It has no invoice date, payment date, status, currency, mode or direction. Its READ ME tab is titled “AI Dashboard Analyst — Assignment Dataset”,
+          a different role, so it may be the wrong file.
         </p>
         <ul>
           <li><b>Left out, not estimated:</b> days from invoice to payment, invoices unpaid over 60 days, delivered jobs with no invoice.</li>

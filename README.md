@@ -8,7 +8,7 @@ A dashboard, a data quality report and an enquiry tracker, built for the AI Prod
 
 ## Read this first: the file does not match the brief
 
-The brief describes `shipments.csv`: about 1,500 jobs, 3 months, 12 branches, with invoice dates, payment dates, status, currency, mode and direction. The dataset link gave a workbook with 200 rows over 12 months, 9 branch codes and none of those columns.
+The brief describes `shipments.csv`: about 1,500 jobs, 3 months, 12 branches, with invoice dates, payment dates, status, currency, mode and direction. The dataset link gave a workbook with 200 rows over 12 months, 9 branch codes and none of those columns. Its READ ME tab is titled "AI Dashboard Analyst — Assignment Dataset", a different role from this one, so it may be the wrong file.
 
 I built on the file I was given and did not make up the missing data.
 
